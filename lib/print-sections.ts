@@ -33,3 +33,23 @@ export function orderedPrintItems(allPassageIds: string[], opts: ExportOptions):
   const tail = opts.answersAtEnd && keys.includes("answers") ? pids.map((pid) => ({ passageId: pid, key: "answers" as const })) : [];
   return [...main, ...tail];
 }
+
+/** 입력 화면에서 고르는 "만들 항목" (①~⑥) */
+export type SectionChoice = Exclude<PrintKey, "cover">;
+export const SECTION_CHOICES: SectionChoice[] = ["vocabulary", "translation", "grammar", "structure", "questions", "answers"];
+
+/**
+ * 만들 항목 켜고 끄기.
+ * 정답지는 문제와 함께 만들어지므로 정답지를 켜면 문제도 켜고, 문제를 끄면 정답지도 끈다.
+ */
+export function toggleSection(prev: SectionChoice[], key: SectionChoice): SectionChoice[] {
+  const set = new Set(prev);
+  if (set.has(key)) {
+    set.delete(key);
+    if (key === "questions") set.delete("answers");
+  } else {
+    set.add(key);
+    if (key === "answers") set.add("questions");
+  }
+  return SECTION_CHOICES.filter((k) => set.has(k));
+}

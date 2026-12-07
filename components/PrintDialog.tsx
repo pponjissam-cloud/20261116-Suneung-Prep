@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PassageInput } from "@/lib/passages";
 import { PRINT_SECTIONS, type ExportOptions, type PrintKey } from "@/lib/print-sections";
 
 export { PRINT_SECTIONS, type PrintKey };
 
 const ALL = PRINT_SECTIONS.map((s) => s.key);
-const PRESETS: { label: string; keys: PrintKey[] }[] = [
+const PRESET_LIST: { label: string; keys: PrintKey[] }[] = [
   { label: "전체 (교사용)", keys: ALL },
   { label: "학생용 (정답지 제외)", keys: ALL.filter((k) => k !== "answers") },
   { label: "문제지만", keys: ["questions"] },
@@ -18,15 +18,30 @@ type Props = {
   open: boolean;
   onClose: () => void;
   passages: PassageInput[];
+  /** 내보낼 수 있는 섹션 (표지 + 만든 항목) */
+  available?: PrintKey[];
   currentPassageId: string;
   onPrint: (opts: ExportOptions, label: string) => void;
   onWord: (opts: ExportOptions, label: string) => Promise<void>;
 };
 
 /** 인쇄·PDF·Word로 내보낼 지문과 섹션 고르기 */
-export default function PrintDialog({ open, onClose, passages, currentPassageId, onPrint, onWord }: Props) {
-  const [keys, setKeys] = useState<PrintKey[]>(ALL);
-  const [presetLabel, setPresetLabel] = useState(PRESETS[0].label);
+export default function PrintDialog({ open, onClose, passages, available = ALL, currentPassageId, onPrint, onWord }: Props) {
+  // 만든 항목만 고를 수 있게. 빠른 선택도 그 안에서만 (겹치거나 빈 것은 뺀다)
+  const sections = PRINT_SECTIONS.filter((s) => available.includes(s.key));
+  const PRESETS = PRESET_LIST.map((p) => ({ ...p, keys: p.keys.filter((k) => available.includes(k)) })).filter(
+    (p, i, arr) => p.keys.length > 0 && arr.findIndex((q) => q.keys.join() === p.keys.join()) === i,
+  );
+  const [keys, setKeys] = useState<PrintKey[]>(available);
+  const [presetLabel, setPresetLabel] = useState(PRESET_LIST[0].label);
+  const availableKey = available.join();
+  // 창을 열 때마다 (항목을 더 만들었을 수 있으므로) 전체 선택으로 시작
+  useEffect(() => {
+    if (open) {
+      setKeys(availableKey.split(",") as PrintKey[]);
+      setPresetLabel(PRESET_LIST[0].label);
+    }
+  }, [open, availableKey]);
   const [scope, setScope] = useState<"all" | "current">("all");
   const [answersAtEnd, setAnswersAtEnd] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -41,7 +56,7 @@ export default function PrintDialog({ open, onClose, passages, currentPassageId,
 
   const toggle = (k: PrintKey) => {
     setPresetLabel("선택섹션");
-    setKeys((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : ALL.filter((x) => prev.includes(x) || x === k)));
+    setKeys((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : available.filter((x) => prev.includes(x) || x === k)));
   };
 
   return (
@@ -90,7 +105,7 @@ export default function PrintDialog({ open, onClose, passages, currentPassageId,
         </div>
 
         <ul className="mt-4 space-y-1.5">
-          {PRINT_SECTIONS.map((s) => (
+          {sections.map((s) => (
             <li key={s.key}>
               <label className="flex cursor-pointer items-center gap-2 text-sm">
                 <input type="checkbox" checked={keys.includes(s.key)} onChange={() => toggle(s.key)} />

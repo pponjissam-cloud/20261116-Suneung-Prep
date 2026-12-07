@@ -7,6 +7,7 @@ import PassageUpload, { splitTextWithAI, type UploadSource } from "@/components/
 import { deleteHistory, listHistory, saveJob, type HistoryEntry } from "@/lib/history";
 import { MAX_WORDS, MIN_WORDS, NON_ENGLISH_WARN_RATIO } from "@/lib/limits";
 import { MAX_PASSAGES, newPassageId, type ExtractedPassage, type PassageInput } from "@/lib/passages";
+import { PRINT_SECTIONS, SECTION_CHOICES, toggleSection, type SectionChoice } from "@/lib/print-sections";
 import { QUESTION_TYPE_INFO } from "@/lib/question-types";
 import { SAMPLE_PASSAGE } from "@/lib/sample";
 import { countWords, nonEnglishRatio } from "@/lib/split-sentences";
@@ -27,6 +28,8 @@ export default function HomePage() {
   const router = useRouter();
   const [cards, setCards] = useState<Card[]>(() => [emptyCard(1)]);
   const [types, setTypes] = useState<QuestionType[]>([...QUESTION_TYPES]);
+  const [sections, setSections] = useState<SectionChoice[]>([...SECTION_CHOICES]);
+  const wantQuestions = sections.includes("questions");
   const [difficulty, setDifficulty] = useState<Difficulty>("basic");
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [notice, setNotice] = useState<{ message: string; warnings: string[]; prev: Card[] } | null>(null);
@@ -38,7 +41,7 @@ export default function HomePage() {
   const filled = cards.filter((c) => c.text.trim());
   const wordsOf = (c: Card) => countWords(c.text);
   const invalid = filled.filter((c) => wordsOf(c) < MIN_WORDS || wordsOf(c) > MAX_WORDS);
-  const canSubmit = filled.length > 0 && invalid.length === 0 && types.length > 0;
+  const canSubmit = filled.length > 0 && invalid.length === 0 && sections.length > 0 && (!wantQuestions || types.length > 0);
 
   const update = (id: string, patch: Partial<Card>) => setCards((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   const remove = (id: string) => setCards((prev) => (prev.length === 1 ? [emptyCard(1)] : prev.filter((c) => c.id !== id)));
@@ -84,11 +87,13 @@ export default function HomePage() {
     if (!canSubmit) return;
     const id = crypto.randomUUID();
     const passages = filled.map((c, i) => ({ id: c.id, label: c.label.trim() || `지문 ${i + 1}`, text: c.text }));
-    saveJob(id, { passages, questionTypes: types, difficulty });
+    saveJob(id, { passages, questionTypes: types, difficulty, sections });
     router.push(`/result?id=${id}`);
   };
 
-  const totalRequests = filled.length * (4 + types.length);
+  // 지문 1개당 요청 수 = 고른 ①~④ 항목 수 + (⑤ 문제를 고르면) 문제 유형 수
+  const perPassage = sections.filter((k) => k !== "questions" && k !== "answers").length + (wantQuestions ? types.length : 0);
+  const totalRequests = filled.length * perPassage;
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-10">
@@ -222,11 +227,43 @@ export default function HomePage() {
       </section>
 
       <section className="mt-4 rounded-xl border border-[var(--line)] bg-white p-5">
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold">
-            문제 유형 ({types.length}개 선택) <span className="text-sm font-normal text-[var(--muted)]">· 모든 지문에 똑같이 적용</span>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="min-w-0 font-semibold">
+            만들 항목 ({sections.length}개 선택) <span className="text-sm font-normal text-[var(--muted)]">· 고른 것만 만듭니다</span>
           </h2>
-          <div className="space-x-3 text-sm">
+          <div className="shrink-0 space-x-3 whitespace-nowrap text-sm">
+            <button type="button" className="underline" onClick={() => setSections([...SECTION_CHOICES])}>
+              전체 선택
+            </button>
+            <button type="button" className="underline" onClick={() => setSections([])}>
+              전체 해제
+            </button>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {SECTION_CHOICES.map((k) => (
+            <label
+              key={k}
+              className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--line)] px-3 py-2 text-sm has-[:checked]:border-[var(--accent)] has-[:checked]:bg-blue-50"
+            >
+              <input type="checkbox" checked={sections.includes(k)} onChange={() => setSections((prev) => toggleSection(prev, k))} />
+              {PRINT_SECTIONS.find((p) => p.key === k)?.label}
+            </label>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-[var(--muted)]">
+          ⑥ 정답지는 ⑤ 문제와 함께 만들어지므로 정답지를 고르면 문제도 함께 선택됩니다. 빠뜨린 항목은 결과 화면에서 나중에 추가로 만들 수 있습니다.
+        </p>
+      </section>
+
+      <section className={`mt-4 rounded-xl border border-[var(--line)] bg-white p-5 ${wantQuestions ? "" : "opacity-50"}`}>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="min-w-0 font-semibold">
+            문제 유형 ({types.length}개 선택) <span className="text-sm font-normal text-[var(--muted)]">
+              · {wantQuestions ? "모든 지문에 똑같이 적용" : "⑤ 유형별 문제를 고르지 않아 쓰지 않음"}
+            </span>
+          </h2>
+          <div className="shrink-0 space-x-3 whitespace-nowrap text-sm">
             <button type="button" className="underline" onClick={() => setTypes([...QUESTION_TYPES])}>
               전체 선택
             </button>
@@ -267,10 +304,14 @@ export default function HomePage() {
         {filled.length > 1 ? `지문 ${filled.length}개 생성하기` : "생성하기"}
       </button>
       <p className="mt-2 text-center text-xs text-[var(--muted)]">
-        {invalid.length > 0
+        {sections.length === 0
+          ? "만들 항목을 하나 이상 고르세요."
+          : wantQuestions && types.length === 0
+            ? "문제 유형을 하나 이상 고르거나, ⑤ 유형별 문제를 빼세요."
+            : invalid.length > 0
           ? `길이가 ${MIN_WORDS}~${MAX_WORDS}단어가 아닌 지문이 ${invalid.length}개 있습니다.`
-          : filled.length > 1
-            ? `AI 요청 약 ${totalRequests}건 · 지문 1개당 1~2분 정도 걸립니다.`
+          : filled.length > 0
+            ? `AI 요청 약 ${totalRequests}건 (지문 1개당 ${perPassage}건)`
             : ""}
       </p>
 

@@ -68,3 +68,26 @@ describe("migrateEntry", () => {
     expect(m.results.p1).toEqual({ sentences: [], questions: [] });
   });
 });
+
+import { SECTION_CHOICES, toggleSection } from "../lib/print-sections";
+import { sectionsOf } from "../lib/history";
+
+describe("toggleSection (만들 항목)", () => {
+  it("일반 항목은 따로 켜고 끈다", () => {
+    expect(toggleSection(["vocabulary", "grammar"], "vocabulary")).toEqual(["grammar"]);
+    expect(toggleSection(["grammar"], "translation")).toEqual(["translation", "grammar"]);
+  });
+  it("정답지를 켜면 문제도 켜진다", () => {
+    expect(toggleSection(["vocabulary"], "answers")).toEqual(["vocabulary", "questions", "answers"]);
+  });
+  it("문제를 끄면 정답지도 꺼진다", () => {
+    expect(toggleSection(["questions", "answers"], "questions")).toEqual([]);
+  });
+  it("정답지만 끌 수 있다", () => {
+    expect(toggleSection(["questions", "answers"], "answers")).toEqual(["questions"]);
+  });
+  it("예전 기록(sections 없음)은 전부", () => {
+    expect(sectionsOf({ passages: [], questionTypes: [], difficulty: "basic" })).toEqual(SECTION_CHOICES);
+    expect(sectionsOf({ passages: [], questionTypes: [], difficulty: "basic", sections: ["grammar"] })).toEqual(["grammar"]);
+  });
+});

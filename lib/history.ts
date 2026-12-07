@@ -1,6 +1,7 @@
 "use client";
 
 import type { PassageInput } from "./passages";
+import { SECTION_CHOICES, type SectionChoice } from "./print-sections";
 import type { AnalysisResult, Difficulty, QuestionType } from "./types";
 
 /** 생성 요청 (입력 화면 → 결과 화면 전달용) */
@@ -8,7 +9,14 @@ export type JobRequest = {
   passages: PassageInput[];
   questionTypes: QuestionType[];
   difficulty: Difficulty;
+  /** 만들 항목 (①~⑥). 없으면(예전 기록) 전부 */
+  sections?: SectionChoice[];
 };
+
+/** 이 요청에서 만들기로 한 항목 */
+export function sectionsOf(req: JobRequest): SectionChoice[] {
+  return req.sections?.length ? req.sections : SECTION_CHOICES;
+}
 
 export type HistoryEntry = {
   id: string;

@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { callAnalyze, runPool } from "@/lib/client-api";
-import { getHistory, loadJob, saveHistory, type JobRequest } from "@/lib/history";
+import { getHistory, loadJob, saveHistory, sectionsOf, type JobRequest } from "@/lib/history";
 import type { PassageInput } from "@/lib/passages";
-import { orderedPrintItems, type ExportOptions } from "@/lib/print-sections";
+import { orderedPrintItems, toggleSection, type ExportOptions } from "@/lib/print-sections";
 import { splitSentences } from "@/lib/split-sentences";
-import type { AnalysisResult, Question, QuestionType, SectionKey } from "@/lib/types";
+import { QUESTION_TYPES, type AnalysisResult, type Question, type QuestionType, type SectionKey } from "@/lib/types";
 import PrintDialog, { PRINT_SECTIONS, type PrintKey } from "./PrintDialog";
 import AnswerSection from "./sections/AnswerSection";
 import CoverSection from "./sections/CoverSection";
@@ -32,6 +32,15 @@ const RESULT_FIELD = {
   structure: "structures",
 } as const satisfies Record<SectionKey, keyof AnalysisResult>;
 
+/** 이 요청에서 실행할 작업: 고른 ①~④ 항목 + (⑤ 문제를 골랐으면) 문제 유형별 */
+function taskKeysFor(req: JobRequest): TaskKey[] {
+  const chosen = sectionsOf(req);
+  return [
+    ...SECTION_KEYS.filter((k) => chosen.includes(k)),
+    ...(chosen.includes("questions") ? req.questionTypes.map((t) => `q:${t}` as const) : []),
+  ];
+}
+
 /** 상태 맵 키: 지문 ID + 작업 */
 const sk = (pid: string, key: TaskKey) => `${pid}::${key}`;
 
@@ -43,6 +52,8 @@ export default function ResultView() {
   const [active, setActive] = useState<string>("");
   const [tab, setTab] = useState<TabKey>("vocabulary");
   const [notFound, setNotFound] = useState(false);
+  /** 결과 화면에서 항목을 더 만들기로 해 요청이 바뀌었는지 (기록 저장용) */
+  const [dirty, setDirty] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [exportOpts, setExportOpts] = useState<ExportOptions>({
     keys: PRINT_SECTIONS.map((p) => p.key),
@@ -87,6 +98,7 @@ export default function ResultView() {
       setRequest(saved.request);
       setResults(saved.results);
       setActive(saved.request.passages[0]?.id ?? "");
+      setTab(sectionsOf(saved.request)[0]);
       return;
     }
     const job = loadJob(id);
@@ -96,9 +108,10 @@ export default function ResultView() {
     }
     setRequest(job);
     setActive(job.passages[0].id);
+    setTab(sectionsOf(job)[0]);
     setResults(Object.fromEntries(job.passages.map((p) => [p.id, { sentences: splitSentences(p.text), questions: [] }])));
     // 지문 순서대로 실행 → 첫 지문 결과부터 볼 수 있다
-    const keys: TaskKey[] = [...SECTION_KEYS, ...job.questionTypes.map((t) => `q:${t}` as const)];
+    const keys = taskKeysFor(job);
     const tasks = job.passages.flatMap((p) => keys.map((k) => () => runTask(job, p, k)));
     void runPool(tasks, 4);
   }, [id, runTask]);
@@ -108,13 +121,30 @@ export default function ResultView() {
   const busy = Object.values(statuses).some((s) => s.state === "loading");
   const anyRan = Object.keys(statuses).length > 0;
   useEffect(() => {
-    if (!anyRan || !request) return;
+    if ((!anyRan && !dirty) || !request) return;
     if (!createdAt.current) createdAt.current = new Date().toISOString();
     const save = () => saveHistory({ id, request, results, createdAt: createdAt.current });
     if (!busy) return save();
     const t = window.setTimeout(save, 800); // 생성 중에는 잦은 저장을 묶어서
     return () => window.clearTimeout(t);
-  }, [busy, anyRan, id, request, results]);
+  }, [busy, anyRan, dirty, id, request, results]);
+
+  /** 만들지 않았던 항목을 모든 지문에 대해 지금 만든다 */
+  const addSection = (key: TabKey) => {
+    if (!request) return;
+    const sections = toggleSection(sectionsOf(request), key);
+    const next: JobRequest = {
+      ...request,
+      sections,
+      // 문제 유형을 하나도 안 골랐던 기록이면 전체 유형으로
+      questionTypes: sections.includes("questions") && request.questionTypes.length === 0 ? [...QUESTION_TYPES] : request.questionTypes,
+    };
+    const before = new Set(taskKeysFor(request));
+    const newKeys = taskKeysFor(next).filter((k) => !before.has(k));
+    setRequest(next);
+    setDirty(true);
+    void runPool(next.passages.flatMap((p) => newKeys.map((k) => () => runTask(next, p, k))), 4);
+  };
 
   const dateText = new Date(createdAt.current ?? Date.now()).toLocaleDateString("ko-KR");
   const ymd = new Date(createdAt.current ?? Date.now()).toLocaleDateString("sv-SE");
@@ -167,7 +197,8 @@ export default function ResultView() {
 
   const passages = request.passages;
   const multi = passages.length > 1;
-  const taskKeys: TaskKey[] = [...SECTION_KEYS, ...request.questionTypes.map((t) => `q:${t}` as const)];
+  const chosen = sectionsOf(request);
+  const taskKeys = taskKeysFor(request);
   const progressOf = (pid: string) => {
     const st = taskKeys.map((k) => statuses[sk(pid, k)]).filter(Boolean);
     return {
@@ -199,7 +230,12 @@ export default function ResultView() {
 
   // 인쇄 순서: 지문마다 고른 섹션을 차례로 (정답지 모으기면 정답지만 맨 뒤)
   // (인쇄 창을 거치지 않고 Ctrl+P 로 인쇄하면 모든 지문·섹션)
-  const effective = exportOpts.passageIds.length ? exportOpts : { ...exportOpts, passageIds: passages.map((p) => p.id) };
+  // 만들지 않은 항목은 인쇄·저장에서 뺀다
+  const effective: ExportOptions = {
+    ...exportOpts,
+    keys: exportOpts.keys.filter((k) => k === "cover" || chosen.includes(k)),
+    passageIds: exportOpts.passageIds.length ? exportOpts.passageIds : passages.map((p) => p.id),
+  };
   const printItems = orderedPrintItems(
     passages.map((p) => p.id),
     effective,
@@ -218,7 +254,7 @@ export default function ResultView() {
             questionTypes={request.questionTypes}
             dateText={dateText}
             passageLabel={multi ? p.label : undefined}
-            contents={PRINT_SECTIONS.filter((s) => s.key !== "cover" && exportOpts.keys.includes(s.key)).map((s) => s.label)}
+            contents={PRINT_SECTIONS.filter((s) => s.key !== "cover" && effective.keys.includes(s.key)).map((s) => s.label)}
           />
         );
       case "vocabulary":
@@ -278,7 +314,23 @@ export default function ResultView() {
             <span>{dateText}</span>
           </div>
         )}
-        {renderSection(p, key)}
+        {key !== "cover" && !chosen.includes(key) ? (
+          <div className="py-10 text-center text-sm">
+            <p className="text-[var(--muted)]">
+              {PRINT_SECTIONS.find((s) => s.key === key)?.label}은(는) 만들지 않기로 한 항목입니다.
+            </p>
+            <button type="button" onClick={() => addSection(key)} className="mt-3 rounded-lg bg-[var(--accent)] px-4 py-2 font-semibold text-white">
+              {multi ? `지문 ${passages.length}개 모두 ` : ""}지금 만들기
+            </button>
+            {(key === "questions" || key === "answers") && (
+              <p className="mt-2 text-xs text-[var(--muted)]">
+                ⑤ 문제와 ⑥ 정답지가 함께 만들어집니다 (문제 유형 {(request.questionTypes.length || QUESTION_TYPES.length)}개).
+              </p>
+            )}
+          </div>
+        ) : (
+          renderSection(p, key)
+        )}
       </div>
     );
   };
@@ -302,8 +354,9 @@ export default function ResultView() {
         <div className="flex gap-2 text-sm">
           <button
             type="button"
+            disabled={!chosen.includes(tab)}
             onClick={() => doPrint({ keys: [tab], passageIds: [activePassage.id], answersAtEnd: false }, `${multi ? activePassage.label : ""}${currentTabLabel}`)}
-            className="rounded-lg border border-[var(--line)] bg-white px-3 py-1.5"
+            className="rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 disabled:opacity-40"
           >
             이 탭만 인쇄
           </button>
@@ -317,6 +370,7 @@ export default function ResultView() {
         open={printOpen}
         onClose={() => setPrintOpen(false)}
         passages={passages}
+        available={["cover", ...chosen]}
         currentPassageId={activePassage.id}
         onPrint={doPrint}
         onWord={doWord}
@@ -368,11 +422,13 @@ export default function ResultView() {
             key={t.key}
             type="button"
             onClick={() => setTab(t.key)}
+            title={chosen.includes(t.key) ? undefined : "만들지 않은 항목 · 눌러서 지금 만들 수 있습니다"}
             className={`-mb-px rounded-t-lg border px-3 py-2 text-sm ${
               tab === t.key ? "border-[var(--line)] border-b-white bg-white font-semibold" : "border-transparent text-[var(--muted)]"
-            }`}
+            } ${chosen.includes(t.key) ? "" : "opacity-50"}`}
           >
             {t.label}
+            {!chosen.includes(t.key) && <span className="ml-1 text-xs">＋</span>}
           </button>
         ))}
       </nav>

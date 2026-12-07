@@ -28,7 +28,7 @@ async function post<T>(url: string, init: RequestInit): Promise<ApiResult<T>> {
 
 /** 분석 API 호출 */
 export function callAnalyze<T>(
-  section: "vocabulary" | "translation" | "grammar" | "structure" | "question",
+  section: "vocabulary" | "translation" | "grammar" | "discourse" | "question",
   body: { passage: string; difficulty: Difficulty; questionType?: QuestionType },
 ): Promise<ApiResult<T>> {
   return post<T>(`/api/analyze/${section}`, {

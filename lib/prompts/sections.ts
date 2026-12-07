@@ -46,18 +46,30 @@ export function grammarPrompt(sentences: Sentence[]): string {
 {"items":[{"title":"관계대명사 what","sentenceId":"s1","phrase":"What matters most","explanation":"...","example":{"en":"What I need is time.","ko":"내가 필요한 것은 시간이다."}}]}`;
 }
 
-export function structurePrompt(sentences: Sentence[]): string {
+export function discoursePrompt(sentences: Sentence[]): string {
+  const last = sentences.at(-1)?.id ?? "s1";
   return `${passageBlock(sentences)}
 
-모든 문장(${sentences.length}개)의 문장 구조를 분석하세요.
-- tokens: 문장을 앞에서부터 순서대로 문장 성분 단위로 나눈 조각들.
-  · 모든 조각의 text를 순서대로 이어 붙이면 원문 문장이 되어야 합니다 (단어를 빼거나 바꾸지 말 것, 구두점은 생략 가능).
-  · role: S(주어) V(동사) O(목적어) IO(간접목적어) DO(직접목적어) C(주격보어) OC(목적격보어) M(수식어/부사구) CONJ(접속사·연결어) 중 하나
-  · clause: 그 조각이 절이면 종류 (명사절, 형용사절(관계사절), 부사절 등). 아니면 생략
-  · 주절 기준으로 나누고, 종속절은 한 조각으로 묶습니다.
-- pattern: 주절의 문장 형식 1~5
-- note: 구조상 주의할 점 한 줄 (선택)
+이 지문의 "글의 구조"를 수능 독해 수업용으로 분석하세요. 문장 하나하나의 문법 구조가 아니라, 글 전체가 어떻게 전개되는지를 봅니다.
+
+- pattern: 전개 방식 이름 하나. 다음 중 가장 알맞은 것 (필요하면 둘을 "+"로): 통념-반박, 문제-해결, 주장-근거, 일반-구체(예시), 비교-대조, 원인-결과, 시간 순서, 질문-답변, 현상-분석, 정의-설명
+- patternNote: 그렇게 본 이유 1~2문장 (어느 문장의 어떤 표현이 단서인지)
+- topicKo: 소재 (한국어 명사구, 10자 안팎)
+- mainIdeaKo: 요지 (필자가 말하려는 핵심, 한국어 한 문장)
+- topicSentenceIds: 주제문 문장 ID (보통 1개, 많아야 2개)
+- parts: 글을 2~5부분으로 나눈 흐름
+  · 각 부분 = 연속된 문장 [fromId ~ toId]. 첫 부분은 s1에서 시작하고, 마지막 부분은 ${last}에서 끝나며, 빠지거나 겹치는 문장이 없어야 합니다.
+  · label: 그 부분의 역할 (예: "도입(통념)", "반박·주제문", "근거 1", "예시", "결론·재진술")
+  · summary: 그 부분 내용 요약 (한국어 1문장)
+- signals: 글의 흐름을 알려 주는 연결어·신호어 (However, For example, Therefore, In short, Yet, This is why 등). 0~8개
+  · phrase: 원문 그대로 (1~4단어), sentenceId: 그 문장
+  · role: 역접 / 예시 / 결론 / 인과 / 첨가 / 대조 / 강조 / 재진술 중 하나
+  · explanation: 이 신호어 앞뒤로 흐름이 어떻게 바뀌는지 한국어 1문장
+- keywords: 핵심어 2~4개와, 지문 속에서 같은 뜻을 바꿔 말한 표현들 (수능 빈칸·요약 문제의 단서)
+  · keyword: 영어, meaningKo: 뜻, variants: 지문에 실제로 나오는 다른 표현들 (원문 그대로, 0~4개)
+- summaryEn: 글 전체 요약 영어 1문장 (20단어 안팎)
+- summaryKo: summaryEn 의 한국어 번역
 
 출력 형식:
-{"items":[{"sentenceId":"s1","pattern":2,"tokens":[{"text":"What matters most","role":"S","clause":"명사절"},{"text":"is","role":"V"},{"text":"how you respond","role":"C","clause":"명사절"}],"note":"주어와 보어가 모두 명사절"}]}`;
+{"pattern":"통념-반박","patternNote":"[s1]의 통념을 [s2]의 However로 뒤집고 주장을 펼침","topicKo":"창의성의 원천","mainIdeaKo":"창의성은 갑작스러운 영감이 아니라 꾸준히 쌓은 습관에서 나온다.","topicSentenceIds":["s8"],"parts":[{"label":"도입(통념)","fromId":"s1","toId":"s1","summary":"..."},{"label":"반박·근거","fromId":"s2","toId":"s7","summary":"..."},{"label":"결론·주제문","fromId":"s8","toId":"s8","summary":"..."}],"signals":[{"sentenceId":"s2","phrase":"However","role":"역접","explanation":"..."}],"keywords":[{"keyword":"creativity","meaningKo":"창의성","variants":["original work","breakthroughs"]}],"summaryEn":"...","summaryKo":"..."}`;
 }

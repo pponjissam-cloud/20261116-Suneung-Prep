@@ -14,7 +14,7 @@ import AnswerSection from "./sections/AnswerSection";
 import CoverSection from "./sections/CoverSection";
 import GrammarSection from "./sections/GrammarSection";
 import QuestionsSection from "./sections/QuestionsSection";
-import StructureSection from "./sections/StructureSection";
+import DiscourseSection from "./sections/DiscourseSection";
 import TranslationSection from "./sections/TranslationSection";
 import VocabSection from "./sections/VocabSection";
 import SectionShell, { type TaskStatus } from "./SectionShell";
@@ -22,14 +22,14 @@ import SectionShell, { type TaskStatus } from "./SectionShell";
 type TaskKey = SectionKey | `q:${QuestionType}`;
 type TabKey = Exclude<PrintKey, "cover">;
 
-const SECTION_KEYS: SectionKey[] = ["vocabulary", "translation", "grammar", "structure"];
+const SECTION_KEYS: SectionKey[] = ["vocabulary", "translation", "grammar", "discourse"];
 const TABS = PRINT_SECTIONS.filter((p): p is { key: TabKey; label: string } => p.key !== "cover");
 
 const RESULT_FIELD = {
   vocabulary: "vocabulary",
   translation: "translations",
   grammar: "grammar",
-  structure: "structures",
+  discourse: "discourse",
 } as const satisfies Record<SectionKey, keyof AnalysisResult>;
 
 /** 이 요청에서 실행할 작업: 고른 ①~④ 항목 + (⑤ 문제를 골랐으면) 문제 유형별 */
@@ -275,10 +275,10 @@ export default function ResultView() {
             {r.grammar && <GrammarSection sentences={r.sentences} points={r.grammar} />}
           </SectionShell>
         );
-      case "structure":
+      case "discourse":
         return (
-          <SectionShell title="문장구조분석" status={st("structure")} onRetry={retry("structure")}>
-            {r.structures && <StructureSection sentences={r.sentences} structures={r.structures} />}
+          <SectionShell title="글의 구조분석" status={st("discourse")} onRetry={retry("discourse")}>
+            {r.discourse && <DiscourseSection sentences={r.sentences} d={r.discourse} />}
           </SectionShell>
         );
       case "questions":

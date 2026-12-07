@@ -90,4 +90,8 @@ describe("toggleSection (만들 항목)", () => {
     expect(sectionsOf({ passages: [], questionTypes: [], difficulty: "basic" })).toEqual(SECTION_CHOICES);
     expect(sectionsOf({ passages: [], questionTypes: [], difficulty: "basic", sections: ["grammar"] })).toEqual(["grammar"]);
   });
+  it("예전 '문장구조분석' 선택은 '글의 구조분석'으로", () => {
+    const old = ["vocabulary", "structure"] as unknown as Parameters<typeof sectionsOf>[0]["sections"];
+    expect(sectionsOf({ passages: [], questionTypes: [], difficulty: "basic", sections: old })).toEqual(["vocabulary", "discourse"]);
+  });
 });

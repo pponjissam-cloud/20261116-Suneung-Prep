@@ -28,23 +28,6 @@ body {
   margin: 0 0.2em;
 }
 
-/* 문장 성분: 인쇄(흑백)에서도 구분되도록 색 + 밑줄 모양을 함께 쓴다 */
-.role { text-underline-offset: 4px; text-decoration-thickness: 2px; text-decoration-line: underline; }
-.role-S { color: #1d4ed8; text-decoration-style: solid; }
-.role-V { color: #b91c1c; text-decoration-style: double; font-weight: 700; }
-.role-O, .role-IO, .role-DO { color: #047857; text-decoration-style: dashed; }
-.role-C, .role-OC { color: #7c3aed; text-decoration-style: dotted; }
-.role-M { color: #6b7280; text-decoration-style: wavy; text-decoration-thickness: 1px; }
-.role-CONJ { color: #b45309; text-decoration-line: none; font-style: italic; }
-
-.role-tag {
-  font-family: system-ui, sans-serif;
-  font-size: 0.65rem;
-  font-weight: 700;
-  vertical-align: super;
-  margin-left: 1px;
-}
-
 /* ───── 인쇄 / PDF ───── */
 @page {
   size: A4;

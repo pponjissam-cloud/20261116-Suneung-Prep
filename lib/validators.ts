@@ -1,15 +1,7 @@
-import { alignSequential, containsWord, findPhrase } from "./align";
+import { containsWord, findPhrase } from "./align";
 import { OutputRuleError } from "./errors";
-import type { RawGrammar, RawStructure, RawTranslation, RawVocab } from "./raw-types";
-import {
-  STRUCTURE_ROLES,
-  type GrammarPoint,
-  type Sentence,
-  type SentenceStructure,
-  type StructureRole,
-  type Translation,
-  type VocabItem,
-} from "./types";
+import type { RawDiscourse, RawGrammar, RawTranslation, RawVocab } from "./raw-types";
+import type { DiscourseStructure, GrammarPoint, Sentence, Translation, VocabItem } from "./types";
 
 function sentenceMap(sentences: Sentence[]) {
   return new Map(sentences.map((s) => [s.id, s]));
@@ -72,48 +64,48 @@ export function validateGrammar(sentences: Sentence[], raw: RawGrammar): Grammar
   return points;
 }
 
-function toRole(r: string): StructureRole {
-  const up = r.toUpperCase().trim() as StructureRole;
-  if (!STRUCTURE_ROLES.includes(up)) throw new OutputRuleError(`알 수 없는 성분 role: ${r}`);
-  return up;
-}
+/**
+ * 글의 구조분석 검증
+ * - parts 는 s1 부터 마지막 문장까지 빈틈·겹침 없이 차례로 이어져야 한다 (어긋나면 재생성)
+ * - 신호어·바꿔 말한 표현은 지문에 실제로 있어야 한다 (없는 것은 조용히 뺀다)
+ */
+export function validateDiscourse(sentences: Sentence[], raw: RawDiscourse): DiscourseStructure {
+  const index = new Map(sentences.map((s, i) => [s.id, i]));
+  const idx = (id: string) => {
+    const i = index.get(id);
+    if (i === undefined) throw new OutputRuleError(`존재하지 않는 문장 ID: ${id}`);
+    return i;
+  };
 
-/** 문장구조: 모든 문장에 대해, 토큰들이 문장을 앞에서부터 빠짐없이 덮어야 함 */
-export function validateStructure(sentences: Sentence[], raw: RawStructure, lenient = false): SentenceStructure[] {
-  validateSentenceRefs(sentences, raw.items.map((i) => i.sentenceId));
-  const byId = new Map(raw.items.map((i) => [i.sentenceId, i]));
-  const errors: string[] = [];
-  const out: SentenceStructure[] = [];
-
-  for (const s of sentences) {
-    const item = byId.get(s.id);
-    if (!item) {
-      errors.push(`${s.id}: 분석 누락`);
-      continue;
-    }
-    const spans = alignSequential(s.text, item.tokens.map((t) => t.text));
-    if (!spans) {
-      errors.push(`${s.id}: tokens의 text를 이어 붙이면 원문 문장이 되어야 합니다 (순서대로, 단어 생략 없이)`);
-      continue;
-    }
-    if (![1, 2, 3, 4, 5].includes(item.pattern)) {
-      errors.push(`${s.id}: pattern은 1~5`);
-      continue;
-    }
-    out.push({
-      sentenceId: s.id,
-      pattern: item.pattern,
-      note: item.note,
-      tokens: item.tokens.map((t, i) => ({
-        text: s.text.slice(spans[i].start, spans[i].end),
-        start: spans[i].start,
-        end: spans[i].end,
-        role: toRole(t.role),
-        clause: t.clause || undefined,
-      })),
-    });
+  let expected = 0;
+  for (const part of raw.parts) {
+    const from = idx(part.fromId);
+    const to = idx(part.toId);
+    if (from !== expected)
+      throw new OutputRuleError(
+        `parts 가 문장을 빠짐없이 이어서 나누지 않았습니다. "${part.label}" 은(는) ${sentences[expected]?.id ?? "끝"} 에서 시작해야 합니다 (현재 ${part.fromId}).`,
+      );
+    if (to < from) throw new OutputRuleError(`"${part.label}" 의 toId(${part.toId}) 가 fromId(${part.fromId}) 보다 앞입니다.`);
+    expected = to + 1;
   }
-  // 마지막 시도에서는 일부 문장만 실패했으면 성공한 문장만이라도 보여준다
-  if (errors.length && !(lenient && out.length >= sentences.length / 2)) throw new OutputRuleError(errors.join("\n"));
-  return out;
+  if (expected !== sentences.length)
+    throw new OutputRuleError(`parts 의 마지막 부분은 마지막 문장 ${sentences.at(-1)?.id} 에서 끝나야 합니다.`);
+
+  const topicSentenceIds = raw.topicSentenceIds.filter((id) => index.has(id));
+
+  const signals = raw.signals.flatMap((sig) => {
+    const i = index.get(sig.sentenceId);
+    if (i === undefined) return [];
+    const span = findPhrase(sentences[i].text, sig.phrase);
+    return span ? [{ ...sig, start: span.start, end: span.end }] : [];
+  });
+
+  const passage = sentences.map((s) => s.text).join(" ");
+  const keywords = raw.keywords.map((k) => ({
+    keyword: k.keyword,
+    meaningKo: k.meaningKo,
+    variants: k.variants.filter((v) => v.trim() && findPhrase(passage, v) !== null),
+  }));
+
+  return { ...raw, topicSentenceIds, signals, keywords };
 }

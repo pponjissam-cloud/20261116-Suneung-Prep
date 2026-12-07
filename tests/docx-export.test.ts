@@ -74,3 +74,29 @@ describe("buildDocx (지문 여러 개)", () => {
     expect(aq < bq && bq < aa && aa < ba).toBe(true);
   });
 });
+
+describe("buildDocx (글의 구조분석)", () => {
+  it("전개 방식·흐름·요약이 들어간다", async () => {
+    const r = resultFor(SAMPLE_PASSAGE);
+    const n = r.sentences.length;
+    r.discourse = {
+      pattern: "통념-반박",
+      patternNote: "[s2] However 로 뒤집음",
+      topicKo: "창의성",
+      mainIdeaKo: "창의성은 습관에서 나온다.",
+      topicSentenceIds: [`s${n}`],
+      parts: [
+        { label: "도입(통념)", fromId: "s1", toId: "s1", summary: "통념 소개" },
+        { label: "반박·근거", fromId: "s2", toId: `s${n}`, summary: "근거" },
+      ],
+      signals: [{ sentenceId: "s2", phrase: "However", start: 0, end: 7, role: "역접", explanation: "흐름 전환" }],
+      keywords: [{ keyword: "creative", meaningKo: "창의적인", variants: ["original work"] }],
+      summaryEn: "Creativity grows from habits.",
+      summaryKo: "창의성은 습관에서 자란다.",
+    };
+    const buf = await Packer.toBuffer(buildDocx({ passages: [{ id: "a", label: "18번", result: r }], questionTypes: [], dateText: "x", keys: ["discourse"] }));
+    const xml = await (await JSZip.loadAsync(buf)).file("word/document.xml")!.async("string");
+    for (const w of ["글의 구조분석", "통념-반박", "(문장 2)", "도입(통념)", "글의 흐름", "However", "original work", "Creativity grows from habits.", "[주제문]"])
+      expect(xml).toContain(w);
+  });
+});

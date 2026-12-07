@@ -30,13 +30,17 @@ export type RawGrammar = {
   }[];
 };
 
-export type RawStructure = {
-  items: {
-    sentenceId: string;
-    pattern: 1 | 2 | 3 | 4 | 5;
-    tokens: { text: string; role: string; clause?: string }[];
-    note?: string;
-  }[];
+export type RawDiscourse = {
+  pattern: string;
+  patternNote: string;
+  topicKo: string;
+  mainIdeaKo: string;
+  topicSentenceIds: string[];
+  parts: { label: string; fromId: string; toId: string; summary: string }[];
+  signals: { sentenceId: string; phrase: string; role: string; explanation: string }[];
+  keywords: { keyword: string; meaningKo: string; variants: string[] }[];
+  summaryEn: string;
+  summaryKo: string;
 };
 
 type RawCommon = { explanation: string; evidenceSentenceIds: string[] };

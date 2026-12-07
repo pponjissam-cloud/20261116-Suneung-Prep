@@ -10,14 +10,14 @@ import type { SectionKey } from "@/lib/types";
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
-const SECTIONS = ["vocabulary", "translation", "grammar", "structure", "question"] as const;
+const SECTIONS = ["vocabulary", "translation", "grammar", "discourse", "question"] as const;
 type Section = (typeof SECTIONS)[number];
 
 function fail(status: number, error: string, retryable: boolean) {
   return NextResponse.json({ ok: false, error, retryable }, { status });
 }
 
-/** POST /api/analyze/{vocabulary|translation|grammar|structure|question} */
+/** POST /api/analyze/{vocabulary|translation|grammar|discourse|question} */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ section: string }> }) {
   const { section } = await params;
   if (!SECTIONS.includes(section as Section)) return fail(404, "알 수 없는 섹션입니다.", false);

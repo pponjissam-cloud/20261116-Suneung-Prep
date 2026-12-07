@@ -37,22 +37,17 @@ export const rawGrammarSchema = z.object({
   ),
 });
 
-const pattern = z.coerce
-  .number()
-  .int()
-  .min(1)
-  .max(5)
-  .transform((n) => n as 1 | 2 | 3 | 4 | 5);
-
-export const rawStructureSchema = z.object({
-  items: z.array(
-    z.object({
-      sentenceId: str,
-      pattern,
-      tokens: z.array(z.object({ text: str, role: str, clause: z.string().optional() })).min(1),
-      note: z.string().optional(),
-    }),
-  ),
+export const rawDiscourseSchema = z.object({
+  pattern: str,
+  patternNote: str,
+  topicKo: str,
+  mainIdeaKo: str,
+  topicSentenceIds: ids.default([]),
+  parts: z.array(z.object({ label: str, fromId: str, toId: str, summary: str })).min(1),
+  signals: z.array(z.object({ sentenceId: str, phrase: str, role: str, explanation: z.string().default("") })).default([]),
+  keywords: z.array(z.object({ keyword: str, meaningKo: z.string().default(""), variants: z.array(z.string()).default([]) })).default([]),
+  summaryEn: str,
+  summaryKo: str,
 });
 
 const common = { explanation: str, evidenceSentenceIds: ids.default([]) };

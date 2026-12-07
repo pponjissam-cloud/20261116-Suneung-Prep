@@ -13,15 +13,15 @@ import { PassageUnsuitableError } from "./errors";
 import { generateJson } from "./llm";
 import { SYSTEM_PROMPT } from "./prompts/common";
 import { questionPrompt } from "./prompts/questions";
-import { grammarPrompt, structurePrompt, translationPrompt, vocabularyPrompt } from "./prompts/sections";
+import { discoursePrompt, grammarPrompt, translationPrompt, vocabularyPrompt } from "./prompts/sections";
 import {
   rawBlankSchema,
   rawChoiceSchema,
+  rawDiscourseSchema,
   rawGrammarSchema,
   rawInsertionSchema,
   rawIrrelevantSchema,
   rawOrderSchema,
-  rawStructureSchema,
   rawSummarySchema,
   rawTranslationSchema,
   rawUnderlineSchema,
@@ -29,7 +29,7 @@ import {
 } from "./schema";
 import { randomInt } from "./shuffle";
 import type { Difficulty, QuestionType, SectionKey, Sentence } from "./types";
-import { validateGrammar, validateStructure, validateTranslation, validateVocab } from "./validators";
+import { validateDiscourse, validateGrammar, validateTranslation, validateVocab } from "./validators";
 
 export async function runSection(section: SectionKey, sentences: Sentence[]) {
   const system = SYSTEM_PROMPT;
@@ -40,14 +40,8 @@ export async function runSection(section: SectionKey, sentences: Sentence[]) {
       return generateJson({ system, user: translationPrompt(sentences), schema: rawTranslationSchema, convert: (r) => validateTranslation(sentences, r) });
     case "grammar":
       return generateJson({ system, user: grammarPrompt(sentences), schema: rawGrammarSchema, convert: (r) => validateGrammar(sentences, r) });
-    case "structure":
-      return generateJson({
-        system,
-        user: structurePrompt(sentences),
-        schema: rawStructureSchema,
-        convert: (r, last) => validateStructure(sentences, r, last),
-        maxTokens: 16000,
-      });
+    case "discourse":
+      return generateJson({ system, user: discoursePrompt(sentences), schema: rawDiscourseSchema, convert: (r) => validateDiscourse(sentences, r) });
   }
 }
 

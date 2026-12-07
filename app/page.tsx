@@ -99,7 +99,7 @@ export default function HomePage() {
     <main className="mx-auto max-w-4xl px-4 py-10">
       <h1 className="text-2xl font-bold">수능 지문 분석기</h1>
       <p className="mt-1 text-sm text-[var(--muted)]">
-        영어 지문을 넣으면 단어목록 · 문장별 해석 · 중요 문법·구문 · 문장구조분석 · 유형별 문제 · 정답지를 만들어 줍니다. 지문 여러 개를 한꺼번에 넣을 수 있습니다.
+        영어 지문을 넣으면 단어목록 · 문장별 해석 · 중요 문법·구문 · 글의 구조분석 · 유형별 문제 · 정답지를 만들어 줍니다. 지문 여러 개를 한꺼번에 넣을 수 있습니다.
       </p>
 
       <section className="mt-6 space-y-3 rounded-xl border border-[var(--line)] bg-white p-5">

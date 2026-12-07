@@ -15,7 +15,10 @@ export type JobRequest = {
 
 /** 이 요청에서 만들기로 한 항목 */
 export function sectionsOf(req: JobRequest): SectionChoice[] {
-  return req.sections?.length ? req.sections : SECTION_CHOICES;
+  if (!req.sections?.length) return SECTION_CHOICES;
+  // 예전 "④ 문장구조분석"(structure)은 "④ 글의 구조분석"(discourse)으로 바뀌었다
+  const mapped = (req.sections as string[]).map((k) => (k === "structure" ? "discourse" : k));
+  return SECTION_CHOICES.filter((k) => mapped.includes(k));
 }
 
 export type HistoryEntry = {

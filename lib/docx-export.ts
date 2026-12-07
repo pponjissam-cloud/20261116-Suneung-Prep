@@ -26,7 +26,7 @@ import {
 } from "docx";
 import { PRINT_SECTIONS, orderedPrintItems, type PrintKey } from "./print-sections";
 import { CIRCLED, QUESTION_TYPE_INFO } from "./question-types";
-import type { AnalysisResult, Block, QuestionType, Segment, Sentence, StructureRole } from "./types";
+import type { AnalysisResult, Block, QuestionType, Segment } from "./types";
 
 /** 지문 하나를 그릴 때 쓰는 정보 */
 type DocxInput = {
@@ -57,20 +57,8 @@ const ACCENT = "1F4E8C";
 const A4 = { width: 11906, height: 16838 }; // twip
 const MARGIN = 850; // 약 15mm
 
-const ROLE_STYLE: Record<StructureRole, { color: string; underline?: (typeof UnderlineType)[keyof typeof UnderlineType]; bold?: boolean; italics?: boolean }> = {
-  S: { color: "1D4ED8", underline: UnderlineType.SINGLE },
-  V: { color: "B91C1C", underline: UnderlineType.DOUBLE, bold: true },
-  O: { color: "047857", underline: UnderlineType.DASH },
-  IO: { color: "047857", underline: UnderlineType.DASH },
-  DO: { color: "047857", underline: UnderlineType.DASH },
-  C: { color: "7C3AED", underline: UnderlineType.DOTTED },
-  OC: { color: "7C3AED", underline: UnderlineType.DOTTED },
-  M: { color: "6B7280", underline: UnderlineType.WAVE },
-  CONJ: { color: "B45309", italics: true },
-};
-const ROLE_LABEL: Record<StructureRole, string> = {
-  S: "주어", V: "동사", O: "목적어", IO: "간접목적어", DO: "직접목적어", C: "주격보어", OC: "목적격보어", M: "수식어", CONJ: "접속사",
-};
+/** 신호어 역할별 글자색 */
+const SIGNAL_COLOR: Record<string, string> = { 역접: "B91C1C", 대조: "B91C1C", 예시: "047857", 결론: "1D4ED8", 재진술: "1D4ED8", 인과: "7C3AED" };
 
 // ───────── 작은 도우미 ─────────
 type RunOpts = Omit<IRunOptions, "text" | "children">;
@@ -219,41 +207,98 @@ function grammar(input: DocxInput): Paragraph[] {
   });
 }
 
-function structure(input: DocxInput): Paragraph[] {
-  const st = input.result.structures;
-  if (!st?.length) return [p([ko("생성되지 않았습니다.", { color: MUTED })])];
-  const byId = new Map(st.map((x) => [x.sentenceId, x]));
-  const legend = p(
-    (["S", "V", "O", "C", "OC", "M", "CONJ"] as const).flatMap((r) => [
-      new TextRun({ text: r, font: KO_FONT, size: 18, bold: true, color: ROLE_STYLE[r].color, underline: ROLE_STYLE[r].underline ? { type: ROLE_STYLE[r].underline } : undefined }),
-      ko(` ${ROLE_LABEL[r]}   `, { size: 18 }),
-    ]).concat([ko("[ ] 절", { size: 18 })]),
-    { shading: { type: ShadingType.CLEAR, fill: "F6F7F9", color: "auto" }, spacing: { after: 200 } },
-  );
+function discourse(input: DocxInput): (Paragraph | Table)[] {
+  const d = input.result.discourse;
+  if (!d) return [p([ko("생성되지 않았습니다.", { color: MUTED })])];
+  const sentences = input.result.sentences;
+  const num = (id: string) => sentences.findIndex((s) => s.id === id) + 1;
+  const box = { type: ShadingType.CLEAR, fill: "F6F7F9", color: "auto" } as const;
 
-  const body = input.result.sentences.flatMap((s, i) => {
-    const x = byId.get(s.id);
-    const head = p([ko(`${i + 1}  `, { bold: true, color: ACCENT }), ...(x ? [ko(`${x.pattern}형식`, { size: 17, color: MUTED })] : [])], {
-      keepNext: true,
-      spacing: { before: 200, after: 40 },
-    });
-    if (!x) return [head, p([en(s.text, { color: MUTED }), ko("  (분석 없음)", { size: 17, color: MUTED })])];
-
-    const runs: TextRun[] = [];
+  /** 신호어는 색·굵게, 주제문은 밑줄·굵게 */
+  const sentenceRuns = (idx: number): TextRun[] => {
+    const s = sentences[idx];
+    const topic = d.topicSentenceIds.includes(s.id);
+    const base = topic ? { bold: true, underline: { type: UnderlineType.SINGLE } } : {};
+    const runs: TextRun[] = [ko(`${idx + 1} `, { superScript: true, bold: true, color: ACCENT })];
     let cursor = 0;
-    for (const t of x.tokens) {
-      if (t.start > cursor) runs.push(en(s.text.slice(cursor, t.start)));
-      const r = ROLE_STYLE[t.role];
-      if (t.clause) runs.push(en("[", { color: MUTED }));
-      runs.push(en(t.text, { color: r.color, bold: r.bold, italics: r.italics, underline: r.underline ? { type: r.underline, color: r.color } : undefined }));
-      if (t.clause) runs.push(en("]", { color: MUTED }));
-      runs.push(new TextRun({ text: t.role + (t.clause ? `·${t.clause}` : ""), font: KO_FONT, size: 14, bold: true, color: r.color, superScript: true }));
-      cursor = t.end;
+    for (const g of d.signals.filter((x) => x.sentenceId === s.id).sort((a, b) => a.start - b.start)) {
+      if (g.start < cursor) continue;
+      runs.push(en(s.text.slice(cursor, g.start), { size: 21, ...base }));
+      runs.push(en(s.text.slice(g.start, g.end), { size: 21, ...base, bold: true, color: SIGNAL_COLOR[g.role] ?? "B45309", highlight: "lightGray" }));
+      cursor = g.end;
     }
-    if (cursor < s.text.length) runs.push(en(s.text.slice(cursor)));
-    return [head, p(runs, { spacing: { line: 420, after: 60 } }), ...(x.note ? [p([ko(`※ ${x.note}`, { size: 19, color: MUTED })])] : [])];
+    runs.push(en(s.text.slice(cursor), { size: 21, ...base }));
+    if (topic) runs.push(ko("  [주제문]", { size: 16, bold: true, color: ACCENT }));
+    return runs;
+  };
+
+  const out: (Paragraph | Table)[] = [
+    p([ko("전개 방식  ", { bold: true, color: MUTED, size: 18 }), ko(d.pattern, { bold: true, size: 26, color: ACCENT })], { shading: box, spacing: { after: 40 } }),
+    p([ko(d.patternNote.replace(/\[s(\d+)\]/g, "(문장 $1)"))], { shading: box }),
+    p([ko("소재  ", { bold: true, color: MUTED, size: 18 }), ko(d.topicKo, { bold: true })], { spacing: { after: 40 } }),
+    p([ko("요지  ", { bold: true, color: MUTED, size: 18 }), ko(d.mainIdeaKo)], { spacing: { after: 40 } }),
+    ...(d.topicSentenceIds.length
+      ? [p([ko("주제문  ", { bold: true, color: MUTED, size: 18 }), ko(`문장 ${d.topicSentenceIds.map(num).join(", ")}`)])]
+      : []),
+    subheading("글의 흐름"),
+  ];
+
+  d.parts.forEach((part, i) => {
+    const from = num(part.fromId);
+    const to = num(part.toId);
+    if (i > 0) out.push(p([ko("↓", { color: MUTED, size: 24 })], { indent: { left: 360 }, spacing: { after: 0 }, keepNext: true }));
+    out.push(
+      p([ko(part.label, { bold: true }), ko(`   문장 ${from === to ? from : `${from}~${to}`}`, { size: 17, color: MUTED })], {
+        keepNext: true,
+        spacing: { after: 40 },
+        border: { left: { style: BorderStyle.SINGLE, size: 24, color: ACCENT, space: 8 } },
+      }),
+      p([ko(part.summary)], { keepNext: true, spacing: { after: 60 }, border: { left: { style: BorderStyle.SINGLE, size: 24, color: ACCENT, space: 8 } } }),
+    );
+    for (let k = from - 1; k < to; k++)
+      out.push(p(sentenceRuns(k), { spacing: { after: 40, line: 320 }, indent: { left: 240 }, border: { left: { style: BorderStyle.SINGLE, size: 24, color: ACCENT, space: 8 } } }));
   });
-  return [legend, ...body];
+
+  if (d.signals.length) {
+    out.push(subheading("연결어·신호어"));
+    out.push(
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: noBorders,
+        rows: d.signals.map(
+          (g) =>
+            new TableRow({
+              cantSplit: true,
+              children: [
+                cell([p([en(g.phrase, { bold: true, color: SIGNAL_COLOR[g.role] ?? "B45309" })], { spacing: { after: 0 } })], 20),
+                cell([p([ko(g.role, { bold: true })], { spacing: { after: 0 } })], 10),
+                cell([p([ko(`문장 ${num(g.sentenceId)}`, { size: 17, color: MUTED })], { spacing: { after: 0 } })], 10),
+                cell([p([ko(g.explanation)], { spacing: { after: 0 } })], 60),
+              ],
+            }),
+        ),
+      }),
+    );
+  }
+
+  if (d.keywords.length) {
+    out.push(subheading("핵심어와 바꿔 말한 표현"));
+    for (const k of d.keywords)
+      out.push(
+        p([
+          en(k.keyword, { bold: true, color: ACCENT }),
+          ko(`  ${k.meaningKo}`, { color: MUTED, size: 19 }),
+          ...k.variants.flatMap((v) => [ko("  =  ", { color: MUTED }), en(v, { size: 21 })]),
+        ], { spacing: { after: 60 } }),
+      );
+  }
+
+  out.push(
+    subheading("한 줄 요약"),
+    p([en(d.summaryEn)], { shading: box, spacing: { after: 40 } }),
+    p([ko(d.summaryKo)], { shading: box }),
+  );
+  return out;
 }
 
 function segmentRuns(seg: Segment): TextRun[] {
@@ -324,7 +369,7 @@ const BUILDERS: Record<PrintKey, (i: DocxInput) => (Paragraph | Table)[]> = {
   vocabulary,
   translation,
   grammar,
-  structure,
+  discourse,
   questions,
   answers,
 };
@@ -333,7 +378,7 @@ const TITLES: Record<Exclude<PrintKey, "cover">, string> = {
   vocabulary: "단어목록",
   translation: "문장별 해석",
   grammar: "중요 문법·구문",
-  structure: "문장구조분석",
+  discourse: "글의 구조분석",
   questions: "수능 유형별 문제",
   answers: "정답 및 해설",
 };

@@ -25,23 +25,42 @@ export type GrammarPoint = {
   example: { en: string; ko: string };
 };
 
-export const STRUCTURE_ROLES = ["S", "V", "O", "IO", "DO", "C", "OC", "M", "CONJ"] as const;
-export type StructureRole = (typeof STRUCTURE_ROLES)[number];
-
-export type StructureToken = {
-  text: string;
-  start: number;
-  end: number;
-  role: StructureRole;
-  /** 이 성분이 절(clause)이면 종류 표시. 예: "명사절", "관계대명사절" */
-  clause?: string;
+/** 글의 구조분석: 한 부분(연속된 문장들)과 그 역할 */
+export type DiscoursePart = {
+  /** 역할 이름. 예: "도입(통념)", "반박·주제문", "근거 1", "예시", "결론" */
+  label: string;
+  fromId: string;
+  toId: string;
+  /** 이 부분 내용 요약 (한국어) */
+  summary: string;
 };
 
-export type SentenceStructure = {
+/** 연결어·신호어: 글의 흐름을 바꾸거나 이어 주는 말 */
+export type DiscourseSignal = {
   sentenceId: string;
-  pattern: 1 | 2 | 3 | 4 | 5;
-  tokens: StructureToken[];
-  note?: string;
+  phrase: string;
+  start: number;
+  end: number;
+  /** 예: "역접", "예시", "결론", "인과", "첨가", "대조" */
+  role: string;
+  explanation: string;
+};
+
+/** 핵심어와 지문 속 바꿔 말한 표현들 */
+export type KeywordChain = { keyword: string; meaningKo: string; variants: string[] };
+
+export type DiscourseStructure = {
+  /** 전개 방식. 예: "통념-반박", "문제-해결", "주장-근거", "일반-구체(예시)", "비교-대조", "원인-결과", "시간 순서" */
+  pattern: string;
+  patternNote: string;
+  topicKo: string;
+  mainIdeaKo: string;
+  topicSentenceIds: string[];
+  parts: DiscoursePart[];
+  signals: DiscourseSignal[];
+  keywords: KeywordChain[];
+  summaryEn: string;
+  summaryKo: string;
 };
 
 export const QUESTION_TYPES = [
@@ -93,13 +112,14 @@ export type Question = {
   choiceNotes: string[];
 };
 
-export type SectionKey = "vocabulary" | "translation" | "grammar" | "structure";
+export type SectionKey = "vocabulary" | "translation" | "grammar" | "discourse";
 
 export type AnalysisResult = {
   sentences: Sentence[];
   vocabulary?: VocabItem[];
   translations?: Translation[];
   grammar?: GrammarPoint[];
-  structures?: SentenceStructure[];
+  /** 글의 구조분석 */
+  discourse?: DiscourseStructure;
   questions: Question[];
 };
